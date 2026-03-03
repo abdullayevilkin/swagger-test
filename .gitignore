@@ -1,0 +1,39 @@
+## --- Build Artifacts ---
+# Exclude compiled dynamic link libraries and executables
+[Bb]in/
+[Oo]bj/
+
+## --- Environment & Secrets ---
+# NEVER check these in. They contain API keys and local overrides.
+.env
+*.user
+appsettings.Local.json
+[Log]s/
+
+## --- IDE & Tooling ---
+# Visual Studio specific
+.vs/
+*.user
+*.userosscache
+*.sln.docstates
+
+# VS Code specific
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# JetBrains (Rider)
+.idea/
+
+## --- Package Management ---
+# NuGet packages are restored on build; no need to store them
+node_modules/
+/packages/
+*.nuget.props
+*.nuget.targets
+
+## --- OS Specific ---
+.DS_Store
+Thumbs.db
