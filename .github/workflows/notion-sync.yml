@@ -1,0 +1,18 @@
+name: notion-sync
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "scripts/notion-sync.mjs"]
+  workflow_dispatch:
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save --no-package-lock @notionhq/client @tryfabric/martian
+      - run: node scripts/notion-sync.mjs
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
