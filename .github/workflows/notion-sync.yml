@@ -2,13 +2,16 @@ name: notion-sync
 on:
   push:
     branches: [main]
-    paths: ["docs/**", "scripts/notion-sync.mjs"]
+    paths: ["docs/**", ".notion-sync.json", "scripts/notion-sync.mjs"]
   workflow_dispatch:
+concurrency: notion-sync
 jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -16,3 +19,4 @@ jobs:
       - run: node scripts/notion-sync.mjs
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          BEFORE_SHA: ${{ github.event.before }}
