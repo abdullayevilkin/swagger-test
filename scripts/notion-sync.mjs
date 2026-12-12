@@ -1,5 +1,5 @@
 // md fayllarını Notion-a birtərəfli köçürür (repo -> Notion). Konfiqurasiya: .notion-sync.json
-// { "parentPageId": "<Notion ana səhifə>", "paths": ["docs"] }
+// { "parentPageId": "<Notion ana səhifə>", "paths": ["docs", "README.md"] }  (qovluq və ya tək md fayl)
 // Hər md = ana səhifənin altında bir alt səhifə (başlıq = fayl yolu). NOTION_TOKEN secret-dir.
 // push: yalnız dəyişən/silinən md-lər. workflow_dispatch: hamısı (tam yenilənmə).
 import { readFileSync, readdirSync, existsSync } from "node:fs";
@@ -18,10 +18,10 @@ const branch = process.env.GITHUB_REF_NAME || "main";
 const before = process.env.BEFORE_SHA || "";
 
 const walk = (d) =>
-  !existsSync(d) ? [] : readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+  d.toLowerCase().endsWith(".md") ? (existsSync(d) ? [d] : []) : !existsSync(d) ? [] : readdirSync(d, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(join(d, e.name)) : e.name.toLowerCase().endsWith(".md") ? [join(d, e.name).split("\\").join("/")] : []);
-const rootOf = (p) => roots.find((r) => p.startsWith(r + "/"));
-const titleOf = (p) => (roots.length === 1 ? p.slice(roots[0].length + 1) : p).replace(/\//g, " / ");
+const rootOf = (p) => roots.find((r) => r === p || p.startsWith(r + "/"));
+const titleOf = (p) => (roots.length === 1 && roots[0] !== p ? p.slice(roots[0].length + 1) : p).replace(/\//g, " / ");
 
 let changed = roots.flatMap(walk);
 let deleted = [];
@@ -55,13 +55,17 @@ async function clear(id) {
     cursor = r.has_more ? r.next_cursor : undefined;
   } while (cursor);
 }
+const prep = (md) =>
+  md.replace(/<summary>([\s\S]*?)<\/summary>/gi, (_, t) => `\n**${t.trim()}**\n`).replace(/<\/?details[^>]*>/gi, "\n");
+const failed = [];
 const pages = await childPages();
 
 for (const path of changed) {
   if (!existsSync(path)) continue;
+  try {
   const title = titleOf(path);
   const src = `https://github.com/${repo}/blob/${branch}/${path}`;
-  const blocks = markdownToBlocks(`_Mənbə: [${path}](${src}). Avtomatik köçürülür, Notion-da əl ilə dəyişmə._\n\n` + readFileSync(path, "utf8"));
+  const blocks = markdownToBlocks(`_Mənbə: [${path}](${src}). Avtomatik köçürülür, Notion-da əl ilə dəyişmə._\n\n` + prep(readFileSync(path, "utf8")));
   let id = pages.get(title);
   if (id) await clear(id);
   else {
@@ -75,8 +79,10 @@ for (const path of changed) {
   for (let i = 0; i < blocks.length; i += 100)
     await notion.blocks.children.append({ block_id: id, children: blocks.slice(i, i + 100) });
   console.log(`OK ${path} -> ${title} (${blocks.length} blok)`);
+  } catch (e) { failed.push(path); console.error(`XƏTA ${path}: ${e.message}`); }
 }
 for (const path of deleted) {
   const id = pages.get(titleOf(path));
   if (id) { await notion.pages.update({ page_id: id, archived: true }); console.log(`ARXİV ${path}`); }
 }
+if (failed.length) { console.error(`Alınmadı: ${failed.join(", ")}`); process.exit(1); }
