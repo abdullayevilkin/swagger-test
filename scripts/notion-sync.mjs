@@ -3,7 +3,7 @@
 // Hər md = ana səhifənin altında bir alt səhifə (başlıq = fayl yolu). NOTION_TOKEN secret-dir.
 // push: yalnız dəyişən/silinən md-lər. workflow_dispatch: hamısı (tam yenilənmə).
 import { readFileSync, readdirSync, existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { execFileSync } from "node:child_process";
 import { Client } from "@notionhq/client";
 import { markdownToBlocks } from "@tryfabric/martian";
@@ -55,8 +55,16 @@ async function clear(id) {
     cursor = r.has_more ? r.next_cursor : undefined;
   } while (cursor);
 }
-const prep = (md) =>
-  md.replace(/<summary>([\s\S]*?)<\/summary>/gi, (_, t) => `\n**${t.trim()}**\n`).replace(/<\/?details[^>]*>/gi, "\n");
+// Notion nisbi linkləri qəbul etmir: repo daxilindəki linkləri mütləq GitHub linkinə çevir.
+const fixLinks = (md, path) =>
+  md.replace(/(!?)\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, bang, text, url) => {
+    if (/^(https?:|mailto:)/i.test(url)) return m;
+    if (url.startsWith("#")) return text;
+    const rel = posix.normalize(posix.join(posix.dirname(path), url.split(/[?#]/)[0]));
+    return rel.startsWith("..") ? text : `[${text}](https://github.com/${repo}/blob/${branch}/${rel})`;
+  });
+const prep = (md, path) =>
+  fixLinks(md, path).replace(/<summary>([\s\S]*?)<\/summary>/gi, (_, t) => `\n**${t.trim()}**\n`).replace(/<\/?details[^>]*>/gi, "\n");
 const failed = [];
 const pages = await childPages();
 
@@ -65,7 +73,7 @@ for (const path of changed) {
   try {
   const title = titleOf(path);
   const src = `https://github.com/${repo}/blob/${branch}/${path}`;
-  const blocks = markdownToBlocks(`_Mənbə: [${path}](${src}). Avtomatik köçürülür, Notion-da əl ilə dəyişmə._\n\n` + prep(readFileSync(path, "utf8")));
+  const blocks = markdownToBlocks(`_Mənbə: [${path}](${src}). Avtomatik köçürülür, Notion-da əl ilə dəyişmə._\n\n` + prep(readFileSync(path, "utf8"), path));
   let id = pages.get(title);
   if (id) await clear(id);
   else {
